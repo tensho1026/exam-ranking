@@ -1,0 +1,26 @@
+{
+  "name": "exam-ranking",
+  "private": true,
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=24.24.0 <25"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @exam-ranking/api --filter @exam-ranking/web run dev",
+    "build": "pnpm -r run build",
+    "lint": "eslint .",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm -r run test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:up": "docker compose up -d --wait postgres",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @exam-ranking/api run db:migrate",
+    "api:generate": "pnpm --filter @exam-ranking/api run openapi:generate && pnpm --filter @exam-ranking/api-client run generate"
+  },
+  "devDependencies": {
+    "@exam-ranking/config": "workspace:*",
+    "eslint": "^10.17.0",
+    "prettier": "^3.8.0"
+  }
+}

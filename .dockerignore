@@ -1,0 +1,14 @@
+.git
+.github
+**/node_modules
+**/dist
+**/.test-dist
+**/coverage
+**/.tanstack
+**/.vite
+**/.env
+**/.env.*
+**/*.log
+apps/api/test
+apps/web/src
+packages/api-client/src

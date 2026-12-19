@@ -1,0 +1,13 @@
+packages:
+  - apps/*
+  - packages/*
+
+injectWorkspacePackages: true
+
+syncInjectedDepsAfterScripts:
+  - build
+  - generate
+
+onlyBuiltDependencies:
+  - '@nestjs/core'
+  - esbuild

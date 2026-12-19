@@ -1,0 +1,12 @@
+{
+  "extends": "@exam-ranking/config/tsconfig.json",
+  "compilerOptions": {
+    "module": "Node16",
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "sourceMap": true,
+    "types": ["node"],
+    "noEmit": true
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts"]
+}
