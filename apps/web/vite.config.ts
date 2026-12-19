@@ -7,7 +7,11 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig(({ mode }) => ({
   envDir: fileURLToPath(new URL('../../', import.meta.url)),
   plugins: [
-    tanstackRouter({ target: 'react', enableRouteGeneration: mode !== 'test' }),
+    tanstackRouter({
+      target: 'react',
+      enableRouteGeneration: mode !== 'test',
+      autoCodeSplitting: true,
+    }),
     react(),
     tailwindcss(),
   ],
@@ -15,5 +19,9 @@ export default defineConfig(({ mode }) => ({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   server: { port: 5173 },
-  test: { environment: 'jsdom' },
+  test: {
+    environment: 'jsdom',
+    include: ['src/**/*.test.{ts,tsx}'],
+    setupFiles: ['./src/test-setup.ts'],
+  },
 }));

@@ -24,6 +24,20 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - name: Verify Argon2 in the production API image
+        run: |
+          docker build -f apps/api/Dockerfile -t exam-ranking-api:ci .
+          docker run --rm -i exam-ranking-api:ci node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import passwords from './dist/common/security/password.js';
+
+          const password = 'container smoke test';
+          const passwordHash = await passwords.hashPassword(password);
+          assert.equal(await passwords.verifyPassword(passwordHash, password), true);
+          JS
+      - name: Install Chromium and system dependencies
+        run: pnpm --filter @exam-ranking/web exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
       - name: Verify generated OpenAPI files
         run: |
           pnpm api:generate

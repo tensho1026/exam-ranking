@@ -4,7 +4,20 @@ import { resolve } from 'node:path';
 
 export const rootEnvPath = resolve(__dirname, '../../../../.env');
 
+const logLevels = [
+  'fatal',
+  'error',
+  'warn',
+  'info',
+  'debug',
+  'trace',
+  'silent',
+] as const;
+
 class Environment {
+  @IsIn(logLevels)
+  LOG_LEVEL: (typeof logLevels)[number] = 'info';
+
   @IsIn(['development', 'production', 'test'])
   NODE_ENV: 'development' | 'production' | 'test' = 'development';
 
@@ -61,10 +74,17 @@ function parseOrigins(value: string): string[] {
 }
 
 export function readEnvironment(source: NodeJS.ProcessEnv = process.env) {
-  const { NODE_ENV, PORT, DATABASE_URL, DATABASE_SSL_MODE, CORS_ORIGINS } =
-    source;
+  const {
+    NODE_ENV,
+    LOG_LEVEL,
+    PORT,
+    DATABASE_URL,
+    DATABASE_SSL_MODE,
+    CORS_ORIGINS,
+  } = source;
   const variables = {
     NODE_ENV: NODE_ENV ?? 'development',
+    LOG_LEVEL: LOG_LEVEL ?? 'info',
     PORT: PORT ?? '3000',
     DATABASE_URL,
     DATABASE_SSL_MODE:
@@ -84,6 +104,7 @@ export function readEnvironment(source: NodeJS.ProcessEnv = process.env) {
 
   return {
     port: env.PORT,
+    logLevel: env.LOG_LEVEL,
     databaseUrl: parseDatabaseUrl(env.DATABASE_URL),
     databaseTls: env.DATABASE_SSL_MODE === 'verify-full',
     corsOrigins: parseOrigins(env.CORS_ORIGINS),

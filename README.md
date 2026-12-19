@@ -10,6 +10,26 @@
 - API 契約は OpenAPI、openapi-typescript、openapi-fetch。テストは Node.js のテストランナーと Vitest・Testing Library。
 - 開発用 DB は Docker Compose。CI は GitHub Actions。
 
+## 追加ライブラリ
+
+バージョンはロックファイルで解決した値です。
+
+| 配置       | ライブラリ                                                                                                                                | 用途と利用予定                                                                                                                    |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Web        | `@tanstack/react-table` 9.3.1                                                                                                             | 模試一覧とランキング表の列定義、ソート、フィルターに使用予定                                                                      |
+| Web        | `recharts` 3.11.3、`react-is` 19.3.1                                                                                                      | 成績の推移と科目別の集計グラフに使用予定。`react-is` は Recharts の peer dependency で React と同じ版を使用                       |
+| Web        | `lucide-react` 1.94.0                                                                                                                     | 接続状態の再確認ボタンのアイコンに使用。今後は各画面の操作アイコンにも使用                                                        |
+| Web        | `sonner` 2.0.8                                                                                                                            | アプリ共通の通知を表示する `Toaster` を設定。成績の保存結果や API エラーの通知に使用予定                                          |
+| Web        | `date-fns` 4.4.0                                                                                                                          | 模試の開催日・締切日の表示と日付計算に使用予定                                                                                    |
+| Web        | `@hookform/resolvers` 7.0.22                                                                                                              | 表示名フォームで React Hook Form と Zod を接続。成績入力フォームでも利用予定                                                      |
+| Web 開発用 | `@tanstack/react-query-devtools` 5.108.9、`@tanstack/react-router-devtools` 1.167.5                                                       | 開発時にクエリキャッシュとルート状態を確認                                                                                        |
+| API        | `@nestjs/terminus` 12.2.1、`@nestjs/typeorm` 12.0.3、`pg` 8.23.1                                                                          | TypeORM で PostgreSQL に接続し、Terminus の TypeORM インジケーターで DB の疎通を確認                                              |
+| API        | `@nestjs/throttler` 6.8.0                                                                                                                 | ルート・接続元 IP ごとに原則 60 秒で 120 リクエストまで。超過時は HTTP 429 を返す。 `GET /api/health/live` は監視用に制限の対象外 |
+| API        | `pino` 10.4.0、`nestjs-pino` 5.3.2、`pino-http` 11.0.0                                                                                    | NestJS と HTTP の構造化 JSON ログ。リクエストのログには ID、メソッド、クエリを除いたパスを記録。今後は障害調査に使用              |
+| Web テスト | `vitest` 5.1.2、`@testing-library/react` 16.3.3、`@testing-library/jest-dom` 8.0.0、`@testing-library/user-event` 14.6.15、`jsdom` 31.3.0 | フォームなどのコンポーネントを DOM とユーザー操作で検証                                                                           |
+| Web E2E    | `@playwright/test` 1.66.1                                                                                                                 | Chromium で Web の本番ビルドを起動し、ページ遷移と疎通表示を検証                                                                  |
+| API テスト | `supertest` 7.3.2、`@types/supertest` 7.2.1、`@nestjs/testing` 11.2.14                                                                    | 既存の `node:test` から NestJS を起動し、HTTP 契約とレート制限を検証                                                              |
+
 ## ディレクトリ構成
 
 ```text
@@ -80,13 +100,19 @@ pnpm db:migrate
 pnpm --filter @exam-ranking/api exec typeorm migration:show -d dist/database/data-source.js
 ```
 
-TypeORM の `synchronize` は無効です。初期 API はアプリケーションテーブルを使わないため、初回は TypeORM のマイグレーション管理テーブルのみ作成されます。実行済みの変更を戻す必要がある場合は、API パッケージで `typeorm migration:revert` を同じデータソースに対して実行します。
+TypeORM の `synchronize` は無効です。初回は TypeORM のマイグレーション管理テーブルと、PostgreSQL セッション用の `http_sessions` テーブルが作成されます。実行済みの変更を戻す必要がある場合は、API パッケージで `typeorm migration:revert` を同じデータソースに対して実行します。
+
+## パスワードとセッションの基盤
+
+`apps/api/src/common/security` に Argon2id のハッシュ化・照合と、PostgreSQL を使うセッションミドルウェアを置いています。セッションは認証ルートを追加する段階で接続します。
+
+セッションを有効にする前に `pnpm db:migrate` でテーブルを作成し、32 バイト以上の乱数で生成した署名用シークレットをサーバーの環境変数またはシークレット管理から渡します。Cookie は既定で HttpOnly、SameSite=Lax、有効期間 8 時間です。本番では HTTPS を使い、ミドルウェアに `secure: true` を渡します。ストアの停止時は `store.close()` を呼び出し、渡した PostgreSQL プールはその所有側で終了します。
 
 ## Swagger と API 型
 
 - [Swagger UI](http://localhost:3000/api/docs) と [OpenAPI JSON](http://localhost:3000/api/docs-json)。
 - `GET /api/health/live` は API プロセスの稼働状態を HTTP 200 で返します。
-- `GET /api/health` は PostgreSQL に対して疎通確認を行います。正常時は HTTP 200、DB に接続できない場合は HTTP 503 を返します。JSON の `app` と `database` でそれぞれの状態を確認できます。
+- `GET /api/health` は Terminus を使って PostgreSQL に対して疎通確認を行います。正常時は HTTP 200、DB に接続できない場合は HTTP 503、リクエスト上限を超えた場合は HTTP 429 を返します。JSON の `app` と `database` でそれぞれの状態を確認できます。
 - DTO やルートを変更したら `pnpm api:generate` を実行し、`packages/api-client/openapi.json` と `packages/api-client/src/schema.d.ts` をソースと一緒にコミットします。生成時は DB 接続が不要です。
 
 ## テスト・ビルド
@@ -96,10 +122,16 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm build
+
+# Chromium を初回だけ取得してブラウザテストを実行
+pnpm --filter @exam-ranking/web exec playwright install chromium
+pnpm test:e2e
 pnpm format
 ```
 
-`pnpm format:check` で差分を作らず書式を確認できます。ルートファイルを追加・変更したときは Vite の起動またはビルドで `apps/web/src/routeTree.gen.ts` を生成し、一緒にコミットします。GitHub Actions は Pull Request と `main` への push で、ロックファイルを使ったインストール、Lint、型チェック、テスト、ビルド、OpenAPI 生成ファイルの差分確認を実行します。
+`pnpm format:check` で差分を作らず書式を確認できます。ルートファイルを追加・変更したときは Vite の起動またはビルドで `apps/web/src/routeTree.gen.ts` を生成し、一緒にコミットします。GitHub Actions は Pull Request と `main` への push で、ロックファイルを使ったインストール、Lint、型チェック、テスト、ビルド、本番 API イメージでの Argon2id 動作確認、Chromium での E2E、OpenAPI 生成ファイルの差分確認を実行します。
+
+`pnpm test:e2e` はテスト用ポートで Vite の本番プレビューを起動し、API の応答をブラウザ側で差し替えます。NestJS の HTTP 契約は Supertest で検証します。どちらのテストもローカルの Docker 起動は不要です。
 
 API イメージはモノレポのルートをビルドコンテキストにします。
 

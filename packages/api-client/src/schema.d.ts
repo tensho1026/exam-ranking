@@ -97,6 +97,19 @@ export interface operations {
                     "application/json": components["schemas"]["HealthDto"];
                 };
             };
+            /** @description Request limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {integer} */
+                        statusCode: 429;
+                        message: string;
+                    };
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;

@@ -4,6 +4,8 @@
 **/dist
 **/.test-dist
 **/coverage
+**/playwright-report
+**/test-results
 **/.tanstack
 **/.vite
 **/.env

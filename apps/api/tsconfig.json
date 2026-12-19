@@ -1,7 +1,7 @@
 {
   "extends": "@exam-ranking/config/tsconfig.json",
   "compilerOptions": {
-    "module": "Node16",
+    "module": "Node20",
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
     "sourceMap": true,

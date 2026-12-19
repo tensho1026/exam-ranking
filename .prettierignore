@@ -1,4 +1,6 @@
 pnpm-lock.yaml
+**/playwright-report/
+**/test-results/
 apps/web/src/routeTree.gen.ts
 packages/api-client/openapi.json
 packages/api-client/src/schema.d.ts

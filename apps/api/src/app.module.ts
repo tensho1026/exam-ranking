@@ -1,6 +1,10 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigType, registerAs } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { minutes, ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { LoggerModule } from 'nestjs-pino';
+import type { SerializedRequest, SerializedResponse } from 'pino';
 import { DataSource } from 'typeorm';
 import { readEnvironment, rootEnvPath } from './config/environment';
 import { databaseOptions } from './database/options';
@@ -15,6 +19,23 @@ export const environment = registerAs('environment', () => readEnvironment());
       envFilePath: rootEnvPath,
       load: [environment],
     }),
+    LoggerModule.forRootAsync({
+      inject: [environment.KEY],
+      useFactory: ({ logLevel }: ConfigType<typeof environment>) => ({
+        pinoHttp: {
+          level: logLevel,
+          serializers: {
+            req: ({ id, method, url }: SerializedRequest) => ({
+              id,
+              method,
+              path: url?.split('?', 1)[0],
+            }),
+            res: ({ statusCode }: SerializedResponse) => ({ statusCode }),
+          },
+        },
+      }),
+    }),
+    ThrottlerModule.forRoot([{ ttl: minutes(1), limit: 120 }]),
     TypeOrmModule.forRootAsync({
       inject: [environment.KEY],
       useFactory: (config: ConfigType<typeof environment>) => {
@@ -40,5 +61,6 @@ export const environment = registerAs('environment', () => readEnvironment());
     }),
     HealthModule,
   ],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}

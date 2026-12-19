@@ -1,72 +1,94 @@
 import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 import { getDataSourceToken } from '@nestjs/typeorm';
-import { deepStrictEqual, equal } from 'node:assert/strict';
-import { test } from 'node:test';
+import { Logger } from 'nestjs-pino';
+import { equal, match } from 'node:assert/strict';
+import type { Server } from 'node:http';
+import { test, type TestContext } from 'node:test';
+import request from 'supertest';
+import { AppModule, environment } from '../src/app.module';
 import { configureHttp } from '../src/common/http';
-import { HealthModule } from '../src/modules/health/health.module';
 
-test('health distinguishes a database outage from API liveness', async () => {
-  let databaseAvailable = true;
-  let queryCount = 0;
-  const module = await Test.createTestingModule({
-    imports: [HealthModule],
-  })
-    .useMocker((token) => {
-      if (token === getDataSourceToken()) {
-        return {
-          query: (statement: string) => {
-            equal(statement, 'SELECT 1');
-            queryCount++;
-            if (!databaseAvailable) throw new Error('Database unavailable');
-            return [{ '?column?': 1 }];
-          },
-        };
-      }
+const origin = 'http://localhost:5173';
+const healthyBody = { status: 'ok', app: 'up', database: 'up' };
+
+async function createApi(
+  context: TestContext,
+  query: (statement: string) => unknown,
+) {
+  const module = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(environment.KEY)
+    .useValue({
+      port: 0,
+      logLevel: 'silent',
+      databaseUrl: new URL('postgresql://localhost/unused'),
+      databaseTls: false,
+      corsOrigins: [origin],
     })
+    .overrideProvider(getDataSourceToken())
+    .useValue({ query, options: { type: 'postgres' }, isInitialized: false })
     .compile();
 
-  const app = module.createNestApplication();
-  configureHttp(app, ['http://localhost:5173']);
-  try {
-    await app.listen(0, '127.0.0.1');
-    const baseUrl = await app.getUrl();
+  const app = module.createNestApplication({ bufferLogs: true });
+  context.after(() => app.close());
+  app.useLogger(app.get(Logger));
+  configureHttp(app, [origin]);
+  await app.listen(0, '127.0.0.1');
+  const server: Server = app.getHttpServer();
+  return request(server);
+}
 
-    const healthy = await fetch(`${baseUrl}/api/health`, {
-      headers: { Origin: 'http://localhost:5173' },
-    });
-    equal(healthy.status, 200);
-    equal(
-      healthy.headers.get('access-control-allow-origin'),
-      'http://localhost:5173',
-    );
-    deepStrictEqual(await healthy.json(), {
-      status: 'ok',
-      app: 'up',
-      database: 'up',
-    });
+test('health distinguishes a database outage from API liveness', async (context) => {
+  let databaseAvailable = true;
+  let queryCount = 0;
+  const api = await createApi(context, (statement) => {
+    equal(statement, 'SELECT 1');
+    queryCount++;
+    if (!databaseAvailable) throw new Error('Database unavailable');
+    return [];
+  });
 
-    databaseAvailable = false;
-    const degraded = await fetch(`${baseUrl}/api/health`, {
-      headers: { Origin: 'https://example.invalid' },
-    });
-    equal(degraded.status, 503);
-    equal(degraded.headers.get('access-control-allow-origin'), null);
-    deepStrictEqual(await degraded.json(), {
-      status: 'degraded',
-      app: 'up',
-      database: 'down',
-    });
+  await api
+    .get('/api/health')
+    .set('Origin', origin)
+    .expect('Access-Control-Allow-Origin', origin)
+    .expect(200, healthyBody);
 
-    const live = await fetch(`${baseUrl}/api/health/live`);
-    equal(live.status, 200);
-    deepStrictEqual(await live.json(), { app: 'up' });
-    equal(queryCount, 2);
+  databaseAvailable = false;
+  const degraded = await api
+    .get('/api/health')
+    .set('Origin', 'https://example.invalid')
+    .expect(503, { status: 'degraded', app: 'up', database: 'down' });
+  equal(degraded.headers['access-control-allow-origin'], undefined);
 
-    const missing = await fetch(`${baseUrl}/api/missing`);
-    equal(missing.status, 404);
-    equal((await missing.json()).statusCode, 404);
-  } finally {
-    await app.close();
+  await api.get('/api/health/live').expect(200, { app: 'up' });
+  equal(queryCount, 2);
+
+  await api.get('/api/missing').expect(404, {
+    message: 'Cannot GET /api/missing',
+    error: 'Not Found',
+    statusCode: 404,
+  });
+});
+
+test('readiness requests are rate-limited and liveness remains available', async (context) => {
+  let queryCount = 0;
+  const api = await createApi(context, () => {
+    queryCount++;
+    return [];
+  });
+
+  const first = await api.get('/api/health').expect(200, healthyBody);
+  const limit = Number(first.headers['x-ratelimit-limit']);
+  equal(limit, 120);
+  for (let index = 1; index < limit; index++) {
+    await api.get('/api/health').expect(200);
   }
+
+  const blocked = await api.get('/api/health').expect(429);
+  equal(blocked.body.statusCode, 429);
+  match(blocked.headers['retry-after'] ?? '', /^\d+$/);
+  equal(queryCount, limit);
+  const live = await api.get('/api/health/live').expect(200, { app: 'up' });
+  equal(live.headers['x-ratelimit-limit'], undefined);
 });

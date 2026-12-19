@@ -3,7 +3,9 @@ import {
   ApiOkResponse,
   ApiServiceUnavailableResponse,
   ApiTags,
+  ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { HealthDto, LivenessDto } from './health.dto';
 import { HealthService } from './health.service';
@@ -14,6 +16,7 @@ export class HealthController {
   constructor(private readonly health: HealthService) {}
 
   @Get('live')
+  @SkipThrottle()
   @ApiOkResponse({ type: LivenessDto })
   live(): LivenessDto {
     return { app: 'up' };
@@ -22,6 +25,17 @@ export class HealthController {
   @Get()
   @ApiOkResponse({ type: HealthDto })
   @ApiServiceUnavailableResponse({ type: HealthDto })
+  @ApiTooManyRequestsResponse({
+    description: 'Request limit exceeded',
+    schema: {
+      type: 'object',
+      required: ['statusCode', 'message'],
+      properties: {
+        statusCode: { type: 'integer', enum: [429] },
+        message: { type: 'string' },
+      },
+    },
+  })
   async check(
     @Res({ passthrough: true }) response: Response,
   ): Promise<HealthDto> {

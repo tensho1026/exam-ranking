@@ -10,6 +10,8 @@ export default tseslint.config(
       '**/dist/**',
       '**/.test-dist/**',
       '**/coverage/**',
+      '**/playwright-report/**',
+      '**/test-results/**',
       '**/.tanstack/**',
       'apps/web/src/routeTree.gen.ts',
       'packages/api-client/src/schema.d.ts',
@@ -18,7 +20,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['apps/api/**/*.ts', 'apps/web/vite.config.ts', '**/*.mjs'],
+    files: ['apps/api/**/*.ts', 'apps/web/*.config.ts', '**/*.mjs'],
     languageOptions: { globals: globals.node },
   },
   {
